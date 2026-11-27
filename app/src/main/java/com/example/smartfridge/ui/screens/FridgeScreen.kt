@@ -361,13 +361,13 @@ fun FoodCard(f: Food, pending: Boolean, modifier: Modifier = Modifier, onClick: 
             FoodAvatar(f.name, light)
             Spacer(Modifier.width(14.dp))
             Column(Modifier.weight(1f)) {
-                Text(f.name, style = MaterialTheme.typography.titleLarge, maxLines = 1, overflow = TextOverflow.Ellipsis)
+                Text(f.name, style = MaterialTheme.typography.titleLarge) // 高齡模式字放大時換行，不裁切
                 Spacer(Modifier.size(6.dp))
                 StatusPill(light, days)
                 Spacer(Modifier.size(6.dp))
                 Text(
                     listOfNotNull(Loc.of(f.location).label, f.purchaseDate?.let { "購於 ${it.substring(5).replace('-', '/')}" }, f.updatedBy?.displayName ?: f.createdBy?.displayName).joinToString("・"),
-                    style = MaterialTheme.typography.bodySmall, color = FC.Ink.copy(alpha = 0.7f), maxLines = 1, overflow = TextOverflow.Ellipsis,
+                    style = MaterialTheme.typography.bodySmall, color = FC.Ink.copy(alpha = 0.7f),
                 )
             }
             Spacer(Modifier.width(8.dp))

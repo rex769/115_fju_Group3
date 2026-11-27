@@ -162,6 +162,7 @@ fun FoodEditScreen(nav: NavController, id: Long, shopId: Long, mode: String) {
     var saving by remember { mutableStateOf(false) }
 
     var tip by remember { mutableStateOf<StorageTip?>(null) }
+    var daysText by rememberSaveable { mutableStateOf("") }
     var tipAck by rememberSaveable { mutableStateOf("") }
     var datePickerFor by remember { mutableStateOf<String?>(null) } // "expiry" | "purchase"
     var yearAsk by remember { mutableStateOf<VoiceResult?>(null) }
@@ -190,8 +191,7 @@ fun FoodEditScreen(nav: NavController, id: Long, shopId: Long, mode: String) {
     fun checkTip(n: String = name, l: Loc = loc) {
         val t = storageTipFor(n, l)
         if (t != null && tipAck != "$n|${l.code}") {
-            tip = t
-            if (speaker.available) speaker.speak("保存提醒：" + t.reason)
+            tip = t // 不自動播報：由使用者按「朗讀」
         }
     }
 
@@ -507,6 +507,16 @@ fun FoodEditScreen(nav: NavController, id: Long, shopId: Long, mode: String) {
                 if (expiry != null) PillButton("清除", { expiry = null }, icon = Icons.Rounded.Clear, kind = PillKind.Soft)
             }
             VSpace(6.dp)
+            // 計劃書：期限可直接輸入日期或天數
+            FreshField(
+                daysText, { v ->
+                    daysText = v.filter(Char::isDigit).take(4)
+                    daysText.toLongOrNull()?.let { expiry = today.plusDays(it).toString() }
+                },
+                "或直接輸入天數（幾天後到期）",
+                keyboardOptions = KeyboardOptions(keyboardType = KeyboardType.Number),
+            )
+            VSpace(6.dp)
             Note("快捷天數只是輸入工具，不代表適合所有食材的安全保存天數，請以包裝標示為準。")
 
             SectionTitle("其他")
@@ -553,7 +563,7 @@ fun FoodEditScreen(nav: NavController, id: Long, shopId: Long, mode: String) {
                     Text(STORAGE_DISCLAIMER, style = MaterialTheme.typography.bodySmall, color = FC.Muted)
                     if (speaker.available) {
                         VSpace(10.dp)
-                        PillButton("再聽一次", { speaker.speak(t.reason) }, icon = Icons.Rounded.VolumeUp, kind = PillKind.Soft)
+                        PillButton("朗讀", { speaker.speak("保存提醒：" + t.reason) }, icon = Icons.Rounded.VolumeUp, kind = PillKind.Soft)
                     }
                 }
             },

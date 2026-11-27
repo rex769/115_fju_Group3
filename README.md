@@ -59,6 +59,8 @@ debug 版允許 http；release 版只允許 HTTPS（請用 `server` 的 caddy �
 | Jitter 樣板 | 對應到 App |
 |---|---|
 | 網站本身與 Animated UI Kit | 粗黑緊排大字標題、黑色膠囊主按鈕、萊姆綠／薰衣草紫／粉彩色塊、圓角卡片 |
+| Liquid Glass Menu、Blur: Article Gallery | 深綠標題區上的毛玻璃搜尋列、「篩選｜排序」切換與統計面板 |
+| View Cart Button | 插畫風購物袋新增按鈕（按壓縮放、加號旋轉） |
 | Floating Action Menu | 冰箱頁右下角「＋」：旋轉成 ×，依序彈出「手動／掃條碼／拍照／語音」膠囊 |
 | Counter: Progress Ring | 處理紀錄與「我的」頁的浪費率進度環（彈簧動畫） |
 | Simple Notification [iOS] | 由上方彈簧滑入的深色通知橫幅（儲存成功、離線、錯誤） |
