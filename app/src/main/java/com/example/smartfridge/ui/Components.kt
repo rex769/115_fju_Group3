@@ -449,13 +449,15 @@ fun lightIcon(l: Light): ImageVector = when (l) {
 @Composable
 fun StatusPill(light: Light, days: Long?, modifier: Modifier = Modifier) {
     val (bg, fg) = lightColors(light)
-    val text = when (light) {
-        Light.EXPIRED, Light.UNKNOWN -> expiryText(days)
-        else -> "${lightLabel(light)}｜${expiryText(days)}"
+    // 畫面只顯示「剩 N 天」；燈號由顏色＋圖示表達，讀屏仍會唸出燈號
+    val text = expiryText(days)
+    val spoken = when (light) {
+        Light.EXPIRED, Light.UNKNOWN -> text
+        else -> "${lightLabel(light)}，$text"
     }
     Row(
         modifier.clip(CircleShape).background(bg).padding(horizontal = 14.dp, vertical = 8.dp)
-            .semantics(mergeDescendants = true) { contentDescription = text },
+            .semantics(mergeDescendants = true) { contentDescription = spoken },
         verticalAlignment = Alignment.CenterVertically,
     ) {
         Icon(lightIcon(light), null, tint = fg, modifier = Modifier.size(18.dp))
