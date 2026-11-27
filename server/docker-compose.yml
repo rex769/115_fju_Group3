@@ -1,0 +1,77 @@
+name: freshbutler
+
+services:
+  db:
+    image: postgres:17-alpine
+    restart: unless-stopped
+    environment:
+      POSTGRES_USER: ${POSTGRES_USER:-freshbutler}
+      POSTGRES_PASSWORD: ${POSTGRES_PASSWORD:-freshbutler_dev}
+      POSTGRES_DB: ${POSTGRES_DB:-freshbutler}
+    volumes:
+      - dbdata:/var/lib/postgresql/data
+    # 只綁定本機回環介面，供本機測試使用；資料庫不直接開放外網
+    ports:
+      - "127.0.0.1:5544:5432"
+    healthcheck:
+      test: ["CMD-SHELL", "pg_isready -U $${POSTGRES_USER} -d $${POSTGRES_DB}"]
+      interval: 5s
+      timeout: 3s
+      retries: 20
+
+  api:
+    build: .
+    restart: unless-stopped
+    depends_on:
+      db:
+        condition: service_healthy
+      barcode:
+        condition: service_started
+    environment:
+      DATABASE_URL: postgres://${POSTGRES_USER:-freshbutler}:${POSTGRES_PASSWORD:-freshbutler_dev}@db:5432/${POSTGRES_DB:-freshbutler}
+      AI_API_KEY: ${AI_API_KEY:-}
+      AI_BASE_URL: ${AI_BASE_URL:-https://gcli.whl.tw/antigravity/v1}
+      AI_MODELS: ${AI_MODELS:-gemini-3.8-flash-low}
+      # 預設使用下方 compose 內部的全聯條碼服務；公開網域生效後可在 .env 改成 https://pxmart-api.whl.tw/barcode/{code}
+      # 設成空字串則只查 Open Food Facts
+      PXGO_BARCODE_URL: ${PXGO_BARCODE_URL-http://barcode:8790/barcode/{code}}
+      PORT: "3000"
+    # 開發時讓模擬器與同網段手機直接連線；正式環境可改成 127.0.0.1:3000:3000，只經由 caddy 對外
+    ports:
+      - "${API_BIND:-0.0.0.0}:3000:3000"
+
+  # 組員撰寫的全聯小時達條碼服務（barcode/server.mjs，原封不動）
+  # 只在 compose 內部網路（api 用 http://barcode:8790 呼叫），不對主機開放埠號
+  barcode:
+    image: node:24-alpine
+    restart: unless-stopped
+    working_dir: /app
+    command: ["node", "server.mjs"]
+    environment:
+      PORT: "8790"
+      HOST: "0.0.0.0"
+      SHOP_NO: ${SHOP_NO:-025700}
+    volumes:
+      - ./barcode/server.mjs:/app/server.mjs:ro
+
+  # 選用：反向代理提供 TLS（docker compose --profile tls up -d）
+  caddy:
+    image: caddy:2-alpine
+    profiles: ["tls"]
+    restart: unless-stopped
+    depends_on:
+      - api
+    environment:
+      DOMAIN: ${DOMAIN:-localhost}
+    ports:
+      - "80:80"
+      - "443:443"
+    volumes:
+      - ./Caddyfile:/etc/caddy/Caddyfile:ro
+      - caddy_data:/data
+      - caddy_config:/config
+
+volumes:
+  dbdata:
+  caddy_data:
+  caddy_config:

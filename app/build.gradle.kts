@@ -2,6 +2,7 @@ plugins {
     alias(libs.plugins.android.application)
     alias(libs.plugins.kotlinCompose)
     alias(libs.plugins.ksp)
+    alias(libs.plugins.kotlinSerialization)
 }
 
 android {
@@ -10,16 +11,21 @@ android {
 
     defaultConfig {
         applicationId = "com.example.smartfridge"
-        minSdk = 24
+        minSdk = 26
         targetSdk = 35
         versionCode = 1
-        versionName = "1.0"
+        versionName = "2.0"
 
         testInstrumentationRunner = "androidx.test.runner.AndroidJUnitRunner"
     }
 
     buildTypes {
+        debug {
+            // ponytail: 開發時允許連 http://10.0.2.2 與區網 IP；release 只允許 HTTPS
+            manifestPlaceholders["cleartext"] = "true"
+        }
         release {
+            manifestPlaceholders["cleartext"] = "false"
             isMinifyEnabled = false
             proguardFiles(
                 getDefaultProguardFile("proguard-android-optimize.txt"),
@@ -38,8 +44,6 @@ android {
 
 dependencies {
     implementation(libs.androidx.core.ktx)
-    implementation(libs.androidx.appcompat)
-    implementation(libs.material)
 
     // Compose BOM & Core
     implementation(platform(libs.androidx.compose.bom))
@@ -62,8 +66,10 @@ dependencies {
     // WorkManager
     implementation(libs.androidx.work.runtime.ktx)
 
-    // DataStore
-    implementation(libs.androidx.datastore.preferences)
+    // Network / JSON / barcode
+    implementation(libs.okhttp)
+    implementation(libs.kotlinx.serialization.json)
+    implementation(libs.play.services.code.scanner)
 
     // Testing
     testImplementation(libs.junit)

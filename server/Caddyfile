@@ -1,0 +1,5 @@
+# 以 DOMAIN 環境變數設定網域，Caddy 會自動申請並續期 TLS 憑證
+{$DOMAIN} {
+	encode gzip
+	reverse_proxy api:3000
+}
