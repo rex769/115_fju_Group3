@@ -46,7 +46,8 @@ services:
     image: node:24-alpine
     restart: unless-stopped
     working_dir: /app
-    command: ["node", "server.mjs"]
+    # 全聯 API 前面的防火牆會擋 Node 預設的 TLS 1.3 指紋（回 403 HTML），限制成 TLS 1.2 即可通過
+    command: ["node", "--tls-max-v1.2", "server.mjs"]
     environment:
       PORT: "8790"
       HOST: "0.0.0.0"
