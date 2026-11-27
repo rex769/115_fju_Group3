@@ -6,7 +6,7 @@
 ```
 app/      Android App（Kotlin、Jetpack Compose、Room、WorkManager）
 server/   後端 API（Node.js／Express、PostgreSQL、Docker Compose）＋ 組員撰寫的全聯條碼服務
-docs/     API.md：前後端資料契約
+docs/     API.md：前後端資料契約；VERIFICATION.md：逐條對照計劃書的完成範圍與驗證結果
 ```
 
 ## 快速開始
@@ -59,6 +59,9 @@ debug 版允許 http；release 版只允許 HTTPS（請用 `server` 的 caddy �
 | Jitter 樣板 | 對應到 App |
 |---|---|
 | 網站本身與 Animated UI Kit | 粗黑緊排大字標題、黑色膠囊主按鈕、萊姆綠／薰衣草紫／粉彩色塊、圓角卡片 |
+| The Track: Animated Metrics、Circular Loader（all） | 統計面板的數字滾動、浪費率進度環 |
+| Fluted Glass Background [iOS]、Blur: Bubbles & Carousel（all） | 標題區的毛玻璃質感 |
+| The Harvest: Orange Float、The Crust: Lunch Time（all） | 浮動蔬果與食物主題：購物袋冒出紅蘿蔔與青菜、食材插圖 |
 | Liquid Glass Menu、Blur: Article Gallery | 深綠標題區上的毛玻璃搜尋列、「篩選｜排序」切換與統計面板 |
 | View Cart Button | 插畫風購物袋新增按鈕（按壓縮放、加號旋轉） |
 | Floating Action Menu | 冰箱頁右下角「＋」：旋轉成 ×，依序彈出「手動／掃條碼／拍照／語音」膠囊 |
