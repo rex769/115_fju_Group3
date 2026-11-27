@@ -874,7 +874,7 @@ fun BottomBar(tabs: List<Tab>, current: String?, onSelect: (Tab) -> Unit) {
                         verticalArrangement = Arrangement.Center,
                     ) {
                         Icon(t.icon, null, tint = c, modifier = Modifier.size(24.dp))
-                        Text(t.label, color = c, style = MaterialTheme.typography.labelMedium.copy(fontWeight = FontWeight.Bold))
+                        Text(t.label, color = c, style = MaterialTheme.typography.labelMedium.copy(fontWeight = FontWeight.SemiBold))
                     }
                 }
             }

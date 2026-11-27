@@ -7,8 +7,13 @@ import androidx.compose.runtime.Composable
 import androidx.compose.runtime.CompositionLocalProvider
 import androidx.compose.runtime.staticCompositionLocalOf
 import androidx.compose.ui.graphics.Color
+import androidx.compose.ui.text.ExperimentalTextApi
 import androidx.compose.ui.text.TextStyle
+import androidx.compose.ui.text.font.Font
+import androidx.compose.ui.text.font.FontFamily
+import androidx.compose.ui.text.font.FontVariation
 import androidx.compose.ui.text.font.FontWeight
+import com.example.smartfridge.R
 import androidx.compose.ui.unit.Dp
 import androidx.compose.ui.unit.dp
 import androidx.compose.ui.unit.sp
@@ -53,6 +58,14 @@ object FC {
     val StatGray = Color(0xFF7F848A)
 }
 
+/** 中英文一律 Noto Sans TC（可變字型，一個檔涵蓋所有字重）。 */
+@OptIn(ExperimentalTextApi::class)
+val NotoSansTC = FontFamily(
+    listOf(FontWeight.Normal, FontWeight.Medium, FontWeight.SemiBold, FontWeight.Bold).map {
+        Font(R.font.noto_sans_tc, it, variationSettings = FontVariation.Settings(FontVariation.weight(it.weight)))
+    }
+)
+
 /** 高齡模式：字放大約 1.35 倍、按鈕更高；sp 單位會再配合系統字級設定。 */
 val LocalSenior = staticCompositionLocalOf { false }
 
@@ -66,21 +79,25 @@ object Dims {
 fun FreshTheme(senior: Boolean, content: @Composable () -> Unit) {
     val s = if (senior) 1.35f else 1f
     fun st(size: Float, weight: FontWeight, track: Float = 0f, line: Float = size * 1.25f) =
-        TextStyle(fontSize = (size * s).sp, fontWeight = weight, letterSpacing = track.sp, lineHeight = (line * s).sp)
+        TextStyle(fontFamily = NotoSansTC, fontSize = (size * s).sp, fontWeight = weight, letterSpacing = track.sp, lineHeight = (line * s).sp)
 
+    val base = Typography()
     val typography = Typography(
-        displayLarge = st(46f, FontWeight.Black, -1.8f, 48f),
-        displayMedium = st(36f, FontWeight.Black, -1.2f, 40f),
-        headlineLarge = st(30f, FontWeight.Black, -0.8f, 34f),
-        headlineMedium = st(25f, FontWeight.ExtraBold, -0.5f, 30f),
-        titleLarge = st(21f, FontWeight.ExtraBold, -0.3f, 27f),
-        titleMedium = st(18f, FontWeight.Bold, 0f, 24f),
+        displaySmall = base.displaySmall.copy(fontFamily = NotoSansTC),
+        headlineSmall = base.headlineSmall.copy(fontFamily = NotoSansTC),
+        titleSmall = base.titleSmall.copy(fontFamily = NotoSansTC),
+        displayLarge = st(46f, FontWeight.Bold, -1.8f, 48f),
+        displayMedium = st(36f, FontWeight.Bold, -1.2f, 40f),
+        headlineLarge = st(30f, FontWeight.Bold, -0.8f, 34f),
+        headlineMedium = st(25f, FontWeight.SemiBold, -0.5f, 30f),
+        titleLarge = st(21f, FontWeight.SemiBold, -0.3f, 27f),
+        titleMedium = st(18f, FontWeight.Medium, 0f, 24f),
         bodyLarge = st(17f, FontWeight.Normal, 0f, 25f),
         bodyMedium = st(15f, FontWeight.Normal, 0f, 22f),
         bodySmall = st(13.5f, FontWeight.Normal, 0f, 19f),
-        labelLarge = st(16f, FontWeight.Bold),
-        labelMedium = st(14f, FontWeight.SemiBold),
-        labelSmall = st(12.5f, FontWeight.SemiBold),
+        labelLarge = st(16f, FontWeight.Medium),
+        labelMedium = st(14f, FontWeight.Medium),
+        labelSmall = st(12.5f, FontWeight.Medium),
     )
     val colors = lightColorScheme(
         primary = FC.Forest, onPrimary = Color.White,
