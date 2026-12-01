@@ -23,6 +23,8 @@ cd ..
 bash ./gradlew :app:assembleDebug              # 產出 app/build/outputs/apk/debug/app-debug.apk
 ```
 
+不想自己建置：`main` 每次更新 App，GitHub Actions 會自動建置 debug 版，手機直接下載安裝 [最新版 APK](https://github.com/rex769/115_fju_Group3/releases/latest/download/smartfridge.apk)。
+
 登入畫面的「伺服器設定」填後端位址：
 
 | 執行環境 | 伺服器位址 |

@@ -19,6 +19,11 @@ android {
         testInstrumentationRunner = "androidx.test.runner.AndroidJUnitRunner"
     }
 
+    signingConfigs {
+        // 全組與 GitHub Actions 共用同一把 debug 金鑰（密碼是公開的 android），新版 APK 才能直接覆蓋安裝
+        getByName("debug") { storeFile = file("debug.keystore") }
+    }
+
     buildTypes {
         debug {
             // ponytail: 開發時允許連 http://10.0.2.2 與區網 IP；release 只允許 HTTPS
