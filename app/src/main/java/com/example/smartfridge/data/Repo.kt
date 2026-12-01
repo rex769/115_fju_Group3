@@ -78,13 +78,17 @@ class Repo(private val context: Context, val prefs: Prefs, val api: Api, private
     }
 
     private suspend fun afterAuth(url: String, r: AuthResp) {
+        // 先用新的 token 問有沒有家庭，再一次寫進設定：已有家庭的人登入後直接進冰箱，
+        // 不會先閃過半空的「建立或加入家庭」頁。問不到（例如斷線）時和以前一樣：先存好登入狀態，再把錯誤丟回去顯示。
+        val me = runCatching { json.decodeFromString<MeResp>(api.call("GET", "/me", baseUrl = url, token = r.token)) }
+        val first = me.getOrNull()?.households?.firstOrNull()
         prefs.edit {
             putString("serverUrl", url.trim()); putString("token", r.token)
             putLong("userId", r.user.id); putString("username", r.user.username); putString("displayName", r.user.displayName)
-            putLong("householdId", 0); putString("householdName", "")
+            putLong("householdId", first?.id ?: 0); putString("householdName", first?.name ?: "")
         }
-        val me: MeResp = api.get("/me")
-        me.households.firstOrNull()?.let { selectHousehold(it) }
+        me.getOrThrow()
+        first?.let { selectHousehold(it) }
     }
 
     suspend fun me(): MeResp = api.get("/me")

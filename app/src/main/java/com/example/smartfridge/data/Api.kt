@@ -28,12 +28,13 @@ class Api(private val prefs: Prefs) {
         body: String? = null,
         idempotencyKey: String? = null,
         baseUrl: String = prefs.now.serverUrl,
+        token: String? = prefs.now.token,
     ): String = withContext(Dispatchers.IO) {
         val url = baseUrl.trim().trimEnd('/') + path
         val reqBody = body?.toRequestBody(jsonType) ?: if (method in setOf("POST", "PUT", "PATCH")) "{}".toRequestBody(jsonType) else null
         val req = try {
             Request.Builder().url(url).method(method, reqBody).apply {
-                prefs.now.token?.let { header("Authorization", "Bearer $it") }
+                token?.let { header("Authorization", "Bearer $it") }
                 idempotencyKey?.let { header("Idempotency-Key", it) }
             }.build()
         } catch (e: IllegalArgumentException) {

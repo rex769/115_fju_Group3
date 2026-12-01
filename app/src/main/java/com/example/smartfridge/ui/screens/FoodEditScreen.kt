@@ -14,9 +14,6 @@ import androidx.activity.result.contract.ActivityResultContracts
 import androidx.compose.animation.AnimatedContent
 import androidx.compose.animation.AnimatedVisibility
 import androidx.compose.animation.animateContentSize
-import androidx.compose.animation.fadeIn
-import androidx.compose.animation.fadeOut
-import androidx.compose.animation.togetherWith
 import androidx.compose.foundation.background
 import androidx.compose.foundation.clickable
 import androidx.compose.foundation.layout.Arrangement
@@ -118,6 +115,7 @@ import com.example.smartfridge.ui.VSpace
 import com.example.smartfridge.ui.WarningCard
 import com.example.smartfridge.ui.errorText
 import com.example.smartfridge.ui.theme.Dims
+import com.example.smartfridge.ui.followKnob
 import com.example.smartfridge.ui.theme.FC
 import com.google.mlkit.vision.barcode.common.Barcode
 import com.google.mlkit.vision.codescanner.GmsBarcodeScannerOptions
@@ -362,7 +360,7 @@ fun FoodEditScreen(nav: NavController, id: Long, shopId: Long, mode: String) {
             if (editing == null) {
                 SegmentedTabs(listOf("手動", "條碼", "拍照", "語音"), tab, { tab = it })
                 VSpace(12.dp)
-                AnimatedContent(tab, transitionSpec = { fadeIn() togetherWith fadeOut() }, label = "mode") { t ->
+                AnimatedContent(tab, transitionSpec = { followKnob() }, label = "mode") { t ->
                     when (t) {
                         0 -> Column {
                             Text("常用模板", style = MaterialTheme.typography.titleMedium)

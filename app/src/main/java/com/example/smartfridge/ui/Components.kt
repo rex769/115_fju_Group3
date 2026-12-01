@@ -1,11 +1,40 @@
 package com.example.smartfridge.ui
 
 import androidx.compose.animation.AnimatedVisibility
+import androidx.compose.ui.graphics.luminance
+import androidx.compose.runtime.derivedStateOf
+import androidx.compose.runtime.withFrameNanos
+import androidx.compose.animation.ExitTransition
+import androidx.compose.animation.EnterTransition
+import androidx.compose.animation.AnimatedContent
+import androidx.compose.animation.EnterExitState
+import androidx.compose.animation.SizeTransform
+import androidx.compose.animation.togetherWith
+import androidx.compose.animation.core.Ease
+import androidx.compose.animation.core.EaseInCubic
+import androidx.compose.animation.core.EaseOutBack
+import androidx.compose.animation.core.EaseOutCubic
+import androidx.compose.animation.core.LinearEasing
+import androidx.compose.animation.core.animateDp
+import androidx.compose.animation.core.animateFloat
+import androidx.compose.animation.core.snap
+import androidx.compose.animation.core.updateTransition
+import androidx.compose.foundation.selection.selectable
+import androidx.compose.runtime.MutableState
+import androidx.compose.runtime.compositionLocalOf
+import androidx.compose.ui.graphics.TransformOrigin
+import androidx.compose.ui.platform.LocalDensity
+import androidx.compose.ui.semantics.LiveRegionMode
+import androidx.compose.ui.semantics.clearAndSetSemantics
+import androidx.compose.ui.semantics.liveRegion
+import androidx.compose.ui.semantics.onClick
+import androidx.compose.ui.semantics.stateDescription
+import androidx.compose.ui.semantics.text
+import androidx.compose.ui.text.AnnotatedString
 import androidx.compose.animation.animateColorAsState
 import androidx.compose.animation.core.Animatable
 import androidx.compose.animation.core.animateDpAsState
 import androidx.compose.animation.core.animateFloatAsState
-import androidx.compose.animation.core.animateIntAsState
 import androidx.compose.animation.core.spring
 import androidx.compose.animation.core.tween
 import androidx.compose.animation.fadeIn
@@ -42,6 +71,8 @@ import androidx.compose.foundation.layout.width
 import androidx.compose.foundation.layout.widthIn
 import androidx.compose.foundation.layout.windowInsetsTopHeight
 import androidx.compose.foundation.layout.WindowInsets
+import androidx.compose.foundation.layout.asPaddingValues
+import androidx.compose.foundation.layout.navigationBars
 import androidx.compose.foundation.layout.statusBars
 import androidx.compose.foundation.selection.toggleable
 import androidx.compose.foundation.shape.CircleShape
@@ -117,20 +148,24 @@ import java.io.IOException
 import java.time.Instant
 import java.time.ZoneId
 import java.time.format.DateTimeFormatter
+import androidx.lifecycle.compose.dropUnlessResumed
 
-/** 深色標題區上方：狀態列圖示改白色，並畫一條同色底，捲動內容不會壓到時間與電量。 */
+/** 狀態列底色條：捲動內容不會壓到時間與電量；深色底時圖示自動改白色。 */
 @Composable
-fun StatusBarStrip(color: Color, lightIcons: Boolean) {
+fun StatusBarStrip(color: Color) {
+    // 換頁時顏色漸變（只在繪製時讀，不會讓呼叫端每格重組）；圖示深淺跟著目前顏色的亮度切換，不會有深底深字的那一下
+    val c = animateColorAsState(color, tween(Motion.PUSH), label = "strip")
+    val lightIcons by remember { derivedStateOf { c.value.luminance() < 0.5f } }
     val view = androidx.compose.ui.platform.LocalView.current
     if (!view.isInEditMode) {
         androidx.compose.runtime.DisposableEffect(lightIcons) {
             val window = (view.context as android.app.Activity).window
-            val c = androidx.core.view.WindowCompat.getInsetsController(window, view)
-            c.isAppearanceLightStatusBars = !lightIcons
+            val ctl = androidx.core.view.WindowCompat.getInsetsController(window, view)
+            ctl.isAppearanceLightStatusBars = !lightIcons
             onDispose { }
         }
     }
-    Box(Modifier.fillMaxWidth().windowInsetsTopHeight(WindowInsets.statusBars).background(color))
+    Box(Modifier.fillMaxWidth().windowInsetsTopHeight(WindowInsets.statusBars).drawBehind { drawRect(c.value) })
 }
 
 // ───────────── 通知橫幅（Jitter「Simple Notification」那種由上滑入） ─────────────
@@ -180,10 +215,13 @@ fun ToastHost() {
         delay(3400)
         if (Toaster.current.value?.id == id) Toaster.current.value = null
     }
+    // Jitter「Simple Notification [iOS]」：橫幅從上緣原地長出來（0.92→1，easeOutBack），圓點晚 80ms 彈出、文字晚 140ms 浮上；
+    // 離開時往上緣縮小淡出。原本從兩倍高度外掉下來、還會彈過頭掃過狀態列。
     AnimatedVisibility(
         visible = msg != null,
-        enter = slideInVertically(spring(dampingRatio = 0.62f, stiffness = 380f)) { -it * 2 } + fadeIn(),
-        exit = slideOutVertically { -it * 2 } + fadeOut(),
+        enter = scaleIn(tween(320, easing = EaseOutBack), 0.92f, TransformOrigin(0.5f, 0f)) +
+            slideInVertically(tween(320, easing = EaseOutCubic)) { -it / 8 } + fadeIn(tween(120)),
+        exit = scaleOut(tween(180, easing = EaseInCubic), 0.9f, TransformOrigin(0.5f, 0f)) + fadeOut(tween(180, easing = EaseInCubic)),
     ) {
         val m = last ?: return@AnimatedVisibility
         val (dot, icon) = when (m.kind) {
@@ -191,18 +229,36 @@ fun ToastHost() {
             Toaster.Kind.INFO -> FC.Sky to Icons.Rounded.Info
             Toaster.Kind.ERROR -> FC.Coral to Icons.Rounded.ErrorOutline
         }
+        val pop by transition.animateFloat({ if (targetState == EnterExitState.Visible) tween(240, 80, EaseOutBack) else snap() }, label = "dot") {
+            if (it == EnterExitState.Visible) 1f else 0.5f
+        }
+        val rise by transition.animateFloat({ if (targetState == EnterExitState.Visible) tween(220, 140, Ease) else snap() }, label = "text") {
+            if (it == EnterExitState.Visible) 1f else 0f
+        }
         Row(
             Modifier.statusBarsPadding().padding(horizontal = 14.dp, vertical = 8.dp).fillMaxWidth()
                 .clip(RoundedCornerShape(24.dp)).background(FC.Ink)
                 .clickable { Toaster.current.value = null }
+                // 讀屏：出現時主動唸一次訊息（原本完全不會唸）
+                .clearAndSetSemantics {
+                    contentDescription = m.text
+                    liveRegion = LiveRegionMode.Polite
+                    onClick("關閉通知") { Toaster.current.value = null; true }
+                }
                 .padding(horizontal = 14.dp, vertical = 12.dp),
             verticalAlignment = Alignment.CenterVertically,
         ) {
-            Box(Modifier.size(36.dp).clip(CircleShape).background(dot), contentAlignment = Alignment.Center) {
+            Box(
+                Modifier.size(36.dp).graphicsLayer { scaleX = pop; scaleY = pop }.clip(CircleShape).background(dot),
+                contentAlignment = Alignment.Center,
+            ) {
                 Icon(icon, null, tint = FC.Ink, modifier = Modifier.size(22.dp))
             }
             Spacer(Modifier.width(12.dp))
-            Text(m.text, color = Color.White, style = MaterialTheme.typography.bodyLarge, modifier = Modifier.weight(1f))
+            Text(
+                m.text, color = Color.White, style = MaterialTheme.typography.bodyLarge,
+                modifier = Modifier.weight(1f).graphicsLayer { alpha = rise; translationY = (1f - rise) * 8.dp.toPx() },
+            )
         }
     }
 }
@@ -307,17 +363,28 @@ fun FlatCard(
     )
 }
 
-/** 進場動畫：依序淡入上滑（Jitter 的 stagger）。 */
+/** 這一頁的進場是否已經播過。NavHost 每頁各存一份在返回堆疊裡；不在 NavHost 裡的畫面每次都播。 */
+val LocalCascadeDone = compositionLocalOf<MutableState<Boolean>> { mutableStateOf(false) }
+
+/**
+ * 進場：依序淡入、上浮 20dp、從 96% 放大到 100%（Jitter 清單樣板：間隔 40ms、最多排 7 個）。
+ * 只在這一頁第一次出現時播：之後才捲進來的項目、切回分頁或從下一層返回都直接顯示，不會整頁一直重播。
+ * 延遲寫在 tween 裡而不是 delay()，系統「移除動畫」時會跟著歸零。
+ */
 @Composable
 fun Modifier.enter(index: Int): Modifier {
-    val a = remember { Animatable(0f) }
+    val done = LocalCascadeDone.current
+    val a = remember { Animatable(if (done.value) 1f else 0f) }
     LaunchedEffect(Unit) {
-        delay(index.coerceAtMost(12) * 45L)
-        a.animateTo(1f, spring(dampingRatio = 0.72f, stiffness = 260f))
+        if (a.value < 1f) a.animateTo(1f, tween(360, delayMillis = index.coerceAtMost(7) * 40, easing = LinearEasing))
     }
     return graphicsLayer {
-        alpha = a.value.coerceIn(0f, 1f)
-        translationY = (1f - a.value) * 36.dp.toPx()
+        val p = a.value
+        val e = Motion.Arrive.transform(p)
+        alpha = (p / 0.6f).coerceAtMost(1f)
+        translationY = (1f - e) * 20.dp.toPx()
+        scaleX = 0.96f + 0.04f * e; scaleY = scaleX
+        transformOrigin = TransformOrigin(0.5f, 0f)
     }
 }
 
@@ -365,18 +432,37 @@ fun Modifier.bleed(h: Dp) = layout { m, c ->
 fun Modifier.glass(shape: androidx.compose.ui.graphics.Shape = CircleShape) =
     this.clip(shape).background(FC.Glass).border(1.dp, FC.GlassLine, shape)
 
+private val Lead = spring<Dp>(dampingRatio = 0.85f, stiffness = 700f)
+private val Trail = spring<Dp>(dampingRatio = 0.85f, stiffness = 300f)
+
+/**
+ * Jitter「Liquid Glass Toggle」的指示塊：朝目標那一側的邊先到、另一邊慢一點跟上，
+ * 所以移動中會被拉長、到了再收回，不會彈過頭（原本的彈簧會衝出 5～8%）。
+ */
+@Composable
+private fun Modifier.liquidIndicator(selected: Int, w: Dp): Modifier {
+    val t = updateTransition(selected, label = "indicator")
+    val l = t.animateDp({ if (targetState > initialState) Trail else Lead }, label = "l") { w * it }
+    val r = t.animateDp({ if (targetState > initialState) Lead else Trail }, label = "r") { w * (it + 1) }
+    // 只在排版階段讀動畫值：每格只重新排版指示塊，整排分頁不用重組
+    return layout { m, c ->
+        val width = (r.value - l.value).roundToPx().coerceIn(0, if (c.hasBoundedWidth) c.maxWidth else Int.MAX_VALUE)
+        val p = m.measure(c.copy(minWidth = width, maxWidth = width))
+        layout(p.width, p.height) { p.place(l.value.roundToPx(), 0) }
+    }
+}
+
 /** 深色標題區上的毛玻璃分段切換（例如「篩選｜排序」） */
 @Composable
 fun GlassToggle(options: List<String>, selected: Int, onSelect: (Int) -> Unit, modifier: Modifier = Modifier) {
     BoxWithConstraints(modifier.glass().padding(4.dp)) {
         val w = maxWidth / options.size
-        val x by animateDpAsState(w * selected, spring(dampingRatio = 0.68f, stiffness = 420f), label = "glass")
-        Box(Modifier.offset(x = x).width(w).height(Dims.touch).clip(CircleShape).background(FC.Frost))
+        Box(Modifier.liquidIndicator(selected, w).height(Dims.touch).clip(CircleShape).background(FC.Frost))
         Row(Modifier.fillMaxWidth()) {
             options.forEachIndexed { i, label ->
-                val c by animateColorAsState(if (i == selected) FC.Ink else Color.White.copy(alpha = 0.8f), label = "glassc")
+                val c by animateColorAsState(if (i == selected) FC.Ink else Color.White.copy(alpha = 0.8f), tween(160), label = "glassc")
                 Box(
-                    Modifier.weight(1f).height(Dims.touch).clip(CircleShape).clickable(role = Role.Tab) { onSelect(i) },
+                    Modifier.weight(1f).height(Dims.touch).clip(CircleShape).selectable(i == selected, role = Role.Tab) { onSelect(i) },
                     contentAlignment = Alignment.Center,
                 ) { Text(label, color = c, style = MaterialTheme.typography.labelLarge, maxLines = 1) }
             }
@@ -389,14 +475,16 @@ fun GlassToggle(options: List<String>, selected: Int, onSelect: (Int) -> Unit, m
 fun BagFab(expanded: Boolean, onClick: () -> Unit, modifier: Modifier = Modifier) {
     val senior = com.example.smartfridge.ui.theme.LocalSenior.current
     val box = if (senior) 96.dp else 84.dp
-    val rot by animateFloatAsState(if (expanded) 135f else 0f, spring(dampingRatio = 0.5f, stiffness = 300f), label = "bag")
+    // 加號轉 45° 就是 ×（原本轉 135° 還會彈到約 157°）
+    val rot by animateFloatAsState(if (expanded) 45f else 0f, spring(dampingRatio = 0.7f, stiffness = 500f), label = "bag")
     val interaction = remember { MutableInteractionSource() }
     val pressed by interaction.collectIsPressedAsState()
     val scale by animateFloatAsState(if (pressed) 0.9f else 1f, spring(dampingRatio = 0.4f, stiffness = 600f), label = "bagp")
     val bagGreen = Color(0xFF6CC24A)
     Box(
         modifier.size(box).graphicsLayer { scaleX = scale; scaleY = scale }
-            .clickable(interaction, null, role = Role.Button, onClickLabel = if (expanded) "關閉新增選單" else "新增食材", onClick = onClick),
+            .clickable(interaction, null, role = Role.Button, onClickLabel = if (expanded) "關閉新增選單" else "新增食材", onClick = onClick)
+            .semantics { stateDescription = if (expanded) "已展開" else "已收合" },
     ) {
         Text("🥕", fontSize = (box.value * 0.34f).sp, modifier = Modifier.align(Alignment.TopStart).offset(x = box * 0.08f, y = box * 0.02f).rotate(-24f))
         Text("🥬", fontSize = (box.value * 0.36f).sp, modifier = Modifier.align(Alignment.TopEnd).offset(x = -box * 0.04f, y = -box * 0.02f).rotate(18f))
@@ -516,9 +604,41 @@ fun FoodAvatar(name: String, light: Light, size: Dp = 64.dp) {
 // ───────────── 數字與進度環 ─────────────
 
 @Composable
-fun AnimatedCount(value: Int, style: TextStyle, color: Color = FC.Ink, modifier: Modifier = Modifier) {
-    val v by animateIntAsState(value, tween(700), label = "count")
-    Text(v.toString(), style = style, color = color, modifier = modifier)
+fun AnimatedCount(value: Int, style: TextStyle, color: Color = FC.Ink, modifier: Modifier = Modifier) =
+    RollingNumber(value, style, modifier, color)
+
+/**
+ * Jitter「Counter」的遮罩翻牌：換值時新舊數字一起滑過一行高的窗口，變多從下面升上來、變少從上面掉下來，
+ * 不用細看就知道是多了還是少了（原本的計數要 0.7 秒才跳到、而且只有增加會動）。讀屏只唸最後的值。
+ */
+@Composable
+fun <T : Comparable<T>> RollingNumber(
+    value: T,
+    style: TextStyle,
+    modifier: Modifier = Modifier,
+    color: Color = FC.Ink,
+    live: Boolean = false,
+    format: (T) -> String = { it.toString() },
+) {
+    // 畫面剛出現時的填值（例如編輯頁帶入原本的數量）直接顯示，不要從預設值翻上去
+    var ready by remember { mutableStateOf(false) }
+    LaunchedEffect(Unit) { withFrameNanos {}; withFrameNanos {}; ready = true }
+    AnimatedContent(
+        value,
+        modifier.clearAndSetSemantics {
+            text = AnnotatedString(format(value))
+            if (live) liveRegion = LiveRegionMode.Polite
+        },
+        transitionSpec = {
+            if (!ready) return@AnimatedContent EnterTransition.None togetherWith ExitTransition.None
+            val d = if (targetState > initialState) 1 else -1
+            (slideInVertically(tween(320, easing = Motion.Smooth)) { it * d } + fadeIn(tween(200, 60))) togetherWith
+                (slideOutVertically(tween(320, easing = Motion.Smooth)) { -it * d } + fadeOut(tween(180))) using
+                SizeTransform(clip = true) { _, _ -> tween(320, easing = Motion.Smooth) }
+        },
+        contentAlignment = Alignment.Center,
+        label = "roll",
+    ) { v -> Text(format(v), style = style, color = color, textAlign = TextAlign.Center) } // 位數太多時照舊換行，不裁掉最後一位
 }
 
 @Composable
@@ -532,7 +652,11 @@ fun ProgressRing(
     content: @Composable () -> Unit = {},
 ) {
     val anim = remember { Animatable(0f) }
-    LaunchedEffect(fraction) { anim.animateTo(fraction.coerceIn(0f, 1f), spring(dampingRatio = 0.8f, stiffness = 60f)) }
+    // Jitter「Counter: Progress Ring」：Smooth 曲線、距離越遠越久（整圈 0.9 秒，小變動約 0.46 秒）
+    LaunchedEffect(fraction) {
+        val to = fraction.coerceIn(0f, 1f)
+        anim.animateTo(to, tween((450 + 450 * kotlin.math.abs(to - anim.value)).toInt(), easing = Motion.Smooth))
+    }
     Box(modifier.size(size), contentAlignment = Alignment.Center) {
         Canvas(Modifier.size(size)) {
             val sw = stroke.toPx()
@@ -552,8 +676,7 @@ fun SegmentedTabs(options: List<String>, selected: Int, onSelect: (Int) -> Unit,
     val track = if (dark) Color.White.copy(alpha = 0.12f) else FC.SurfaceAlt
     BoxWithConstraints(modifier.fillMaxWidth().clip(CircleShape).background(track).padding(4.dp)) {
         val w = maxWidth / options.size
-        val x by animateDpAsState(w * selected, spring(dampingRatio = 0.68f, stiffness = 420f), label = "seg")
-        Box(Modifier.offset(x = x).width(w).height(Dims.touch).clip(CircleShape).background(if (dark) FC.Lime else FC.Ink))
+        Box(Modifier.liquidIndicator(selected, w).height(Dims.touch).clip(CircleShape).background(if (dark) FC.Lime else FC.Ink))
         Row(Modifier.fillMaxWidth()) {
             options.forEachIndexed { i, label ->
                 val c by animateColorAsState(
@@ -562,11 +685,11 @@ fun SegmentedTabs(options: List<String>, selected: Int, onSelect: (Int) -> Unit,
                         i == selected -> Color.White
                         dark -> Color.White
                         else -> FC.Ink
-                    }, label = "segc",
+                    }, tween(160), label = "segc",
                 )
                 Box(
                     Modifier.weight(1f).height(Dims.touch).clip(CircleShape)
-                        .clickable(role = Role.Tab) { onSelect(i) },
+                        .selectable(i == selected, role = Role.Tab) { onSelect(i) },
                     contentAlignment = Alignment.Center,
                 ) { Text(label, color = c, style = MaterialTheme.typography.labelLarge, maxLines = 1) }
             }
@@ -585,7 +708,8 @@ fun ScreenHeader(
 ) {
     Column(Modifier.fillMaxWidth().statusBarsPadding().padding(horizontal = Dims.gutter).padding(top = 8.dp, bottom = 12.dp)) {
         Row(verticalAlignment = Alignment.CenterVertically) {
-            if (onBack != null) RoundIcon(Icons.AutoMirrored.Rounded.ArrowBack, "返回", onBack)
+            // 頁面一開始退場（不再是 RESUMED）就不理會第二下，連按兩下「返回」只退一層
+            if (onBack != null) RoundIcon(Icons.AutoMirrored.Rounded.ArrowBack, "返回", dropUnlessResumed(block = onBack))
             Spacer(Modifier.weight(1f))
             actions()
         }
@@ -666,15 +790,17 @@ fun FreshField(
 
 @Composable
 fun Stepper(value: Double, onChange: (Double) -> Unit, max: Double = 99999.0, modifier: Modifier = Modifier, unit: String = "") {
+    // 只有按 + / − 造成的變化才請讀屏唸出（帶入原值、加入後歸零這種外部變化保持安靜）
+    var pressed by remember { mutableStateOf<Double?>(null) }
+    fun step(next: Double) { pressed = next; onChange(next) }
     Row(modifier, verticalAlignment = Alignment.CenterVertically) {
-        RoundIcon(Icons.Rounded.Remove, "減少", { if (value > 1) onChange(value - 1) else if (value > 0.5) onChange(0.5) }, bg = FC.SurfaceAlt)
-        Text(
-            com.example.smartfridge.domain.fmtQty(value) + if (unit.isNotEmpty()) " $unit" else "",
-            style = MaterialTheme.typography.headlineMedium,
-            modifier = Modifier.widthIn(min = 72.dp).padding(horizontal = 8.dp),
-            textAlign = TextAlign.Center,
+        RoundIcon(Icons.Rounded.Remove, "減少", { if (value > 1) step(value - 1) else if (value > 0.5) step(0.5) }, bg = FC.SurfaceAlt)
+        // 按 + / − 時數字往上或往下翻
+        RollingNumber(
+            value, MaterialTheme.typography.headlineMedium, Modifier.widthIn(min = 72.dp).padding(horizontal = 8.dp), live = value == pressed,
+            format = { com.example.smartfridge.domain.fmtQty(it) + if (unit.isNotEmpty()) " $unit" else "" },
         )
-        RoundIcon(Icons.Rounded.Add, "增加", { onChange(minOf(max, if (value < 1) 1.0 else value + 1)) }, bg = FC.SurfaceAlt)
+        RoundIcon(Icons.Rounded.Add, "增加", { step(minOf(max, if (value < 1) 1.0 else value + 1)) }, bg = FC.SurfaceAlt)
     }
 }
 
@@ -855,21 +981,28 @@ fun SyncBar(online: Boolean, syncing: Boolean, lastSync: Long?, pending: Int, pr
 data class Tab(val route: String, val label: String, val icon: ImageVector)
 
 @Composable
+private fun barItemHeight() = if (com.example.smartfridge.ui.theme.LocalSenior.current) 72.dp else 60.dp
+
+/** 浮動導覽列佔的高度（含系統導覽列）：分頁內容留出這段，導覽列滑走時頁面不會跟著跳。 */
+@Composable
+fun barSpace(): Dp = barItemHeight() + 32.dp + WindowInsets.navigationBars.asPaddingValues().calculateBottomPadding()
+
+@Composable
 fun BottomBar(tabs: List<Tab>, current: String?, onSelect: (Tab) -> Unit) {
     val idx = tabs.indexOfFirst { it.route == current }.coerceAtLeast(0)
+    // 高度 = 外距 10×2 + 內距 6×2 + 項目高，要和 barSpace() 一致
     Box(Modifier.fillMaxWidth().navigationBarsPadding().padding(horizontal = 14.dp, vertical = 10.dp)) {
         BoxWithConstraints(Modifier.fillMaxWidth().clip(RoundedCornerShape(30.dp)).background(FC.Ink).padding(6.dp)) {
             val w = maxWidth / tabs.size
-            val x by animateDpAsState(w * idx, spring(dampingRatio = 0.62f, stiffness = 400f), label = "tab")
-            val h = if (com.example.smartfridge.ui.theme.LocalSenior.current) 72.dp else 60.dp
-            Box(Modifier.offset(x = x).width(w).height(h).clip(RoundedCornerShape(24.dp)).background(FC.Lime))
+            val h = barItemHeight()
+            Box(Modifier.liquidIndicator(idx, w).height(h).clip(RoundedCornerShape(24.dp)).background(FC.Lime))
             Row(Modifier.fillMaxWidth()) {
                 tabs.forEachIndexed { i, t ->
                     val sel = i == idx
-                    val c by animateColorAsState(if (sel) FC.Ink else Color.White, label = "tabc")
+                    val c by animateColorAsState(if (sel) FC.Ink else Color.White, tween(160), label = "tabc")
                     Column(
                         Modifier.weight(1f).height(h).clip(RoundedCornerShape(24.dp))
-                            .clickable(role = Role.Tab, onClickLabel = t.label) { onSelect(t) },
+                            .selectable(sel, role = Role.Tab) { onSelect(t) },
                         horizontalAlignment = Alignment.CenterHorizontally,
                         verticalArrangement = Arrangement.Center,
                     ) {
@@ -886,15 +1019,30 @@ fun BottomBar(tabs: List<Tab>, current: String?, onSelect: (Tab) -> Unit) {
 
 data class FabItem(val label: String, val icon: ImageVector, val onClick: () -> Unit)
 
+/**
+ * 依 Jitter「Floating Action Menu」的時間軸：最靠近購物袋的選項從袋子裡升出來，其餘依序晚 40ms、
+ * 從下面那顆後面滑出（位移 SoftOvershoot、縮放 0.5→1 用 Smooth、80ms 內淡入），四顆在 360ms 同時到位；
+ * 收合時一起在 200ms 內縮回袋子。
+ */
 @Composable
 fun FabMenu(expanded: Boolean, onToggle: (Boolean) -> Unit, items: List<FabItem>, modifier: Modifier = Modifier) {
+    val density = LocalDensity.current
+    val fab = if (com.example.smartfridge.ui.theme.LocalSenior.current) 96.dp else 84.dp
+    val pitch = Dims.buttonHeight + 10.dp
     Column(modifier, horizontalAlignment = Alignment.End, verticalArrangement = Arrangement.spacedBy(10.dp)) {
         items.forEachIndexed { i, item ->
+            val k = items.lastIndex - i // 0 = 最靠近購物袋
+            val slot = fab * 0.67f + 10.dp + Dims.buttonHeight / 2 + pitch * k // 到袋口白色圓盤的距離
+            val travel = with(density) { minOf(slot, pitch * 2).roundToPx() }
+            val home = with(density) { slot.roundToPx() }
+            val d = 40 * k
+            val origin = TransformOrigin(1f, 0.5f)
             AnimatedVisibility(
                 visible = expanded,
-                enter = scaleIn(spring(dampingRatio = 0.55f, stiffness = 400f), transformOrigin = androidx.compose.ui.graphics.TransformOrigin(1f, 0.5f)) +
-                    fadeIn(tween(120, delayMillis = (items.size - i) * 35)),
-                exit = scaleOut(tween(120)) + fadeOut(tween(100)),
+                enter = slideInVertically(tween(360 - d, d, Motion.SoftOvershoot)) { travel } +
+                    scaleIn(tween(360 - d, d, Motion.Smooth), 0.5f, origin) + fadeIn(tween(80, d)),
+                exit = slideOutVertically(tween(200, easing = Motion.Slowdown)) { home } +
+                    scaleOut(tween(200, easing = Motion.Slowdown), 0.5f, origin) + fadeOut(tween(70)),
             ) {
                 PillButton(item.label, { onToggle(false); item.onClick() }, icon = item.icon, kind = PillKind.Primary)
             }

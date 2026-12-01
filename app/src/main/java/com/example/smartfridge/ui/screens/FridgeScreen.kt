@@ -1,10 +1,28 @@
 package com.example.smartfridge.ui.screens
 
+import androidx.activity.compose.BackHandler
 import androidx.compose.animation.animateContentSize
-import androidx.compose.animation.AnimatedContent
+import androidx.compose.animation.AnimatedVisibility
 import androidx.compose.animation.fadeIn
 import androidx.compose.animation.fadeOut
-import androidx.compose.animation.togetherWith
+import androidx.compose.foundation.gestures.detectTapGestures
+import com.example.smartfridge.ui.Motion
+import com.example.smartfridge.ui.followKnob
+import androidx.compose.animation.core.Animatable
+import androidx.compose.animation.core.AnimationVector1D
+import androidx.compose.animation.core.LinearEasing
+import androidx.compose.animation.core.tween
+import androidx.compose.foundation.layout.fillMaxHeight
+import androidx.compose.runtime.LaunchedEffect
+import androidx.compose.ui.graphics.CompositingStrategy
+import androidx.compose.ui.draw.drawWithCache
+import androidx.compose.ui.geometry.Offset
+import androidx.compose.ui.graphics.Brush
+import androidx.compose.ui.graphics.TransformOrigin
+import androidx.compose.ui.graphics.graphicsLayer
+import androidx.compose.ui.input.pointer.pointerInput
+import androidx.compose.ui.semantics.clearAndSetSemantics
+import androidx.compose.animation.AnimatedContent
 import androidx.compose.foundation.border
 import androidx.compose.material.icons.rounded.Add
 import androidx.compose.material.icons.rounded.HelpOutline
@@ -62,6 +80,7 @@ import androidx.compose.material3.rememberModalBottomSheetState
 import androidx.compose.material3.pulltorefresh.PullToRefreshBox
 import androidx.compose.runtime.Composable
 import androidx.compose.runtime.collectAsState
+import androidx.compose.runtime.derivedStateOf
 import androidx.compose.runtime.getValue
 import androidx.compose.runtime.mutableDoubleStateOf
 import androidx.compose.runtime.mutableStateOf
@@ -76,6 +95,7 @@ import androidx.compose.ui.graphics.Color
 import androidx.compose.ui.graphics.SolidColor
 import androidx.compose.ui.text.style.TextOverflow
 import androidx.compose.ui.unit.dp
+import androidx.compose.ui.unit.sp
 import androidx.navigation.NavController
 import com.example.smartfridge.data.ApiException
 import com.example.smartfridge.data.Food
@@ -122,7 +142,7 @@ private enum class SortField(val label: String) { EXPIRY("到期日"), PURCHASE(
 
 @OptIn(ExperimentalMaterial3Api::class)
 @Composable
-fun FridgeScreen(nav: NavController) {
+fun FridgeScreen(nav: NavController, openDoor: Boolean = false) {
     val house by repo.house.collectAsState()
     val online by repo.online.collectAsState()
     val syncing by repo.syncing.collectAsState()
@@ -165,8 +185,16 @@ fun FridgeScreen(nav: NavController) {
         )
     }
 
+    // 開門動畫的進度：門打開時冰箱內容從 97% 放大到 100%，像走近冰箱
+    val door = remember { Animatable(if (openDoor) 0f else 1f) }
+    // 新增選單打開時：背景變暗，點空白處或按返回鍵都會收起
+    BackHandler(fab) { fab = false }
+
     Box(Modifier.fillMaxSize()) {
-        PullToRefreshBox(isRefreshing = syncing, onRefresh = { scope.launch { if (!repo.sync()) Toaster.info("無法連線，顯示的是快取資料") } }) {
+        PullToRefreshBox(
+            isRefreshing = syncing, onRefresh = { scope.launch { if (!repo.sync()) Toaster.info("無法連線，顯示的是快取資料") } },
+            modifier = Modifier.graphicsLayer { val s = 0.97f + 0.03f * Motion.Smooth.transform(door.value.coerceIn(0f, 1f)); scaleX = s; scaleY = s },
+        ) {
             LazyColumn(contentPadding = PaddingValues(bottom = 150.dp), modifier = Modifier.fillMaxSize()) {
                 item {
                     Hero(
@@ -189,7 +217,7 @@ fun FridgeScreen(nav: NavController) {
                         SyncBar(online, syncing, lastSync, outbox.count { it.state == "PENDING" }, outbox.count { it.state != "PENDING" },
                             onClick = { nav.navigate("sync") }, modifier = Modifier.padding(top = 14.dp))
                         VSpace(16.dp)
-                        AnimatedContent(panel, transitionSpec = { fadeIn() togetherWith fadeOut() }, label = "panel") { pnl ->
+                        AnimatedContent(panel, transitionSpec = { followKnob() }, label = "panel") { pnl ->
                             if (pnl == 0) SegmentedTabs(listOf("全部", "冷藏", "冷凍", "常溫"), cat, { cat = it })
                             else SegmentedTabs(SortField.entries.map { "依${it.label}" }, sortField.ordinal, { sortField = SortField.entries[it] })
                         }
@@ -240,6 +268,10 @@ fun FridgeScreen(nav: NavController) {
                 }
             }
         }
+        // 淡入淡出在 AnimatedVisibility 自己的圖層裡做，不會讓整個冰箱頁每格重組
+        AnimatedVisibility(fab, enter = fadeIn(tween(200)), exit = fadeOut(tween(150))) {
+            Box(Modifier.fillMaxSize().background(FC.Ink.copy(alpha = 0.32f)).pointerInput(Unit) { detectTapGestures { fab = false } })
+        }
         FabMenu(
             fab, { fab = it },
             listOf(
@@ -250,6 +282,7 @@ fun FridgeScreen(nav: NavController) {
             ),
             Modifier.align(Alignment.BottomEnd).padding(end = 14.dp, bottom = 12.dp),
         )
+        if (openDoor) FridgeDoors(door)
     }
 
     selected?.let { f ->
@@ -514,5 +547,151 @@ private fun FoodActionSheet(f: Food, onDismiss: () -> Unit, onEdit: () -> Unit) 
             }
         },
         onDismiss = { askRestock = false; close() },
+    )
+}
+
+/** 現代六門冰箱（日系水晶玻璃門）的配色：上方對開門、中間兩個小抽屜、下方兩個寬抽屜。 */
+private object Fridge {
+    val glassTop = Color(0xFFFFFFFF)
+    val glassBottom = Color(0xFFDCE3E0)
+    val seam = Color(0xFF9DA8A3)
+    val groove = Color(0xFF8E9994)
+    val mark = Color(0xFF7F8B86)
+}
+
+/** 這一段時間內的進度（0～1），讓同一個時鐘驅動門與各個抽屜的先後順序。 */
+private fun span(t: Float, from: Float, len: Float) = ((t - from) / len).coerceIn(0f, 1f)
+
+/**
+ * 從其他分頁切回冰箱時的開門動畫，外觀參考現代六門冰箱：平整的水晶玻璃面、斜向反光、細金屬縫線、隱藏式把手。
+ * 對開門先往內輕壓一下（Jitter「Impulse」）再以兩側為門軸朝使用者轉開；抽屜由上而下每隔一小段時間「拉出」淡去；
+ * 門後亮起冷藏燈，冰箱內容同時從 97% 放大到 100%（在 FridgeScreen 裡）。
+ * 純裝飾：播放期間擋住點擊（免得點到門後還看不清楚的卡片），讀屏不唸；系統關閉動畫時直接跳到終點。
+ */
+@Composable
+private fun FridgeDoors(open: Animatable<Float, AnimationVector1D>) {
+    var done by remember { mutableStateOf(false) }
+    LaunchedEffect(Unit) {
+        // 先停 70ms 讓上一個分頁滑走、看得到關著的冰箱；延遲寫在 tween 裡，系統關閉動畫時一起歸零
+        open.animateTo(1f, tween(780, delayMillis = 70, easing = LinearEasing))
+        done = true
+    }
+    // 門還沒開到看得清楚之前擋住點擊；開到六成就把攔截拿掉（Compose 只會把觸控交給最上層有處理器的元件，
+    // 光是不 consume 並不會傳到底下的清單，所以要整個移除）
+    val blocking by remember { derivedStateOf { open.value < 0.6f } }
+    if (done) return
+    Box(
+        Modifier.fillMaxSize().clearAndSetSemantics {}
+            .then(
+                if (blocking) Modifier.pointerInput(Unit) {
+                    awaitPointerEventScope { while (true) awaitPointerEvent().changes.forEach { it.consume() } }
+                } else Modifier,
+            ),
+    ) {
+        // 冷藏燈：門縫一開就亮起，門快開到底時才淡掉。漸層只建一次，亮度交給圖層的 alpha（0 時完全不畫）
+        Box(
+            Modifier.fillMaxSize()
+                .graphicsLayer {
+                    val p = span(open.value, 0.2f, 0.7f)
+                    alpha = 0.45f * (p * 4f).coerceAtMost(1f) * kotlin.math.sqrt(1f - p)
+                    compositingStrategy = CompositingStrategy.ModulateAlpha
+                }
+                .drawWithCache {
+                    val light = Brush.radialGradient(
+                        listOf(Color(0xFFF4FFF8), Color.Transparent),
+                        center = Offset(size.width / 2, size.height * 0.4f), radius = size.maxDimension * 0.6f,
+                    )
+                    onDrawBehind { drawRect(light) }
+                },
+        )
+        Column(Modifier.fillMaxSize()) {
+            Spacer(Modifier.weight(0.5f))
+            Row(Modifier.weight(0.1f).fillMaxWidth()) {
+                FridgeDrawer(open, 0, Modifier.weight(1f).fillMaxHeight())
+                FridgeDrawer(open, 0, Modifier.weight(1f).fillMaxHeight())
+            }
+            FridgeDrawer(open, 1, Modifier.weight(0.2f).fillMaxWidth())
+            FridgeDrawer(open, 2, Modifier.weight(0.2f).fillMaxWidth())
+        }
+        // 門畫在抽屜之後：轉開時靠近使用者的門邊不會被抽屜蓋住
+        Row(Modifier.fillMaxWidth().fillMaxHeight(0.5f)) {
+            FridgeDoor(open, hingeLeft = true, Modifier.weight(1f).fillMaxHeight())
+            FridgeDoor(open, hingeLeft = false, Modifier.weight(1f).fillMaxHeight())
+        }
+    }
+}
+
+/**
+ * 玻璃面板：上亮下灰的漸層、斜向反光帶，上緣一道亮邊、下緣一道陰影，看起來有厚度。
+ * 漸層在 drawWithCache 裡只建一次；動畫只改圖層屬性，面板本身不用每格重畫。
+ */
+private fun Modifier.glassPanel(extra: androidx.compose.ui.graphics.drawscope.DrawScope.() -> Unit = {}) = drawWithCache {
+    val base = Brush.verticalGradient(listOf(Fridge.glassTop, Fridge.glassBottom))
+    val sheen = Brush.linearGradient(
+        0f to Color.Transparent, 0.36f to Color.Transparent, 0.45f to Color.White.copy(alpha = 0.9f),
+        0.53f to Color.Transparent, 0.61f to Color.White.copy(alpha = 0.45f), 0.67f to Color.Transparent,
+        start = Offset.Zero, end = Offset(size.width, size.height),
+    )
+    val px = 1.5.dp.toPx()
+    onDrawBehind {
+        drawRect(base)
+        drawRect(sheen)
+        drawLine(Color.White, Offset(0f, px), Offset(size.width, px), px)
+        drawLine(Fridge.seam.copy(alpha = 0.6f), Offset(0f, size.height - 2 * px), Offset(size.width, size.height - 2 * px), 2 * px)
+        drawRect(Fridge.seam, style = androidx.compose.ui.graphics.drawscope.Stroke(px))
+        extra()
+    }
+}
+
+@Composable
+private fun FridgeDoor(open: Animatable<Float, AnimationVector1D>, hingeLeft: Boolean, modifier: Modifier) {
+    Box(
+        modifier
+            .graphicsLayer {
+                // 門軸在外側；自由邊朝使用者轉過來（左門負角、右門正角），轉過 90° 後就離開畫面
+                transformOrigin = TransformOrigin(if (hingeLeft) 0f else 1f, 0.5f)
+                rotationY = 100f * Motion.Impulse.transform(span(open.value, 0f, 0.88f)) * (if (hingeLeft) -1f else 1f)
+                cameraDistance = 30f * density
+            }
+            .glassPanel {
+                if (hingeLeft) {
+                    // 左門的觸控面板指示燈
+                    val c = Offset(18.dp.toPx(), size.height * 0.74f)
+                    drawCircle(Fridge.mark, 6.dp.toPx(), c, style = androidx.compose.ui.graphics.drawscope.Stroke(1.2.dp.toPx()))
+                    drawCircle(Fridge.mark, 2.dp.toPx(), c)
+                }
+            },
+    ) {
+        if (hingeLeft) Text(
+            "鮮管家", style = MaterialTheme.typography.labelSmall.copy(letterSpacing = 2.sp), color = Fridge.mark,
+            modifier = Modifier.statusBarsPadding().padding(start = 16.dp, top = 14.dp),
+        )
+        // 轉開時門面背光變暗（用圖層 alpha，門板不必每格重畫）
+        Box(
+            Modifier.matchParentSize()
+                .graphicsLayer { alpha = 0.28f * span(open.value, 0.1f, 0.6f); compositingStrategy = CompositingStrategy.ModulateAlpha }
+                .background(Color.Black),
+        )
+    }
+}
+
+/** 抽屜：上緣一道隱藏式把手凹槽；開門後依序（0 小抽屜、1、2 寬抽屜）往使用者拉出、下移並淡去。 */
+@Composable
+private fun FridgeDrawer(open: Animatable<Float, AnimationVector1D>, order: Int, modifier: Modifier) {
+    Box(
+        modifier
+            .graphicsLayer {
+                // 門開始轉之後才依序拉出：關著的時候抽屜是實心的
+                val q = Motion.Smooth.transform(span(open.value, 0.26f + 0.08f * order, 0.45f))
+                scaleX = 1f + 0.06f * q; scaleY = scaleX
+                translationY = q * size.height * 0.35f
+                alpha = 1f - q
+                compositingStrategy = CompositingStrategy.ModulateAlpha // 淡出時不另開離屏緩衝
+            }
+            .glassPanel {
+                val y = 7.dp.toPx(); val x = 12.dp.toPx()
+                drawLine(Fridge.groove, Offset(x, y), Offset(size.width - x, y), 2.dp.toPx())
+                drawLine(Color.White, Offset(x, y + 2.dp.toPx()), Offset(size.width - x, y + 2.dp.toPx()), 1.dp.toPx())
+            },
     )
 }

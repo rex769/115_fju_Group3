@@ -172,7 +172,7 @@ fun LoginScreen() {
             }
         }
     }
-    com.example.smartfridge.ui.StatusBarStrip(FC.Forest, lightIcons = true)
+    com.example.smartfridge.ui.StatusBarStrip(FC.Forest)
     }
 }
 
@@ -184,7 +184,7 @@ fun HouseholdSetupScreen() {
     var busy by remember { mutableStateOf(false) }
     val p = repo.prefs.now
 
-    com.example.smartfridge.ui.StatusBarStrip(FC.Bg, lightIcons = false)
+    com.example.smartfridge.ui.StatusBarStrip(FC.Bg)
     Column(Modifier.fillMaxSize().verticalScroll(rememberScrollState()).statusBarsPadding().padding(20.dp).imePadding()) {
         VSpace(12.dp)
         Text("嗨，${p.displayName}", style = MaterialTheme.typography.titleLarge, color = FC.Muted)

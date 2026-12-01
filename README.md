@@ -54,25 +54,33 @@ debug 版允許 http；release 版只允許 HTTPS（請用 `server` 的 caddy �
 
 介面依組員提供的設計稿：深綠漸層加柔和波浪的標題區、會發光的萊姆綠「新增」、毛玻璃搜尋列與「篩選｜排序」切換、四欄統計面板（快到期／需注意／新鮮／已過期）、依燈號整張染色的食材卡片（左側圓形食材插圖、右側大字數量）、插畫風購物袋新增按鈕。採買、食譜、我的三個分頁沿用同一個波浪標題區。
 
-動態效果參考 [Jitter 動態樣板](https://jitter.video/templates/all/)（UI elements 分類）：
+動態效果參考 [Jitter 動態樣板](https://jitter.video/templates/all/)。不是看影片目測：Jitter 每個樣板都是一份公開的時間軸資料（每段動畫的起訖時間、緩動曲線、數值），我們讀了 404 個樣板的資料，緩動曲線則依 Jitter 編輯器本身的程式換算，集中在 `ui/Motion.kt`：
+
+- **Smooth** `cubic-bezier(0.5, 0, 0, 1)`：樣板裡最常用的移動曲線（起步溫和、尾段拉長落地）；分頁切換用較早起步的 **Smooth20** `(0.38, 0, 0, 1)`。
+- **Overshoot**：三點貝茲，25% 時間衝到 1.2 再回到 1；位移用強度 25 的版本（只衝到 1.125）。**Impulse**：先往反方向退 5% 再到底（冰箱門）。
+- 樣板展示時一段動作多半放慢到 1～2 秒，App 內改成 200～550 ms（退場約為進場的 60%），只保留曲線形狀、先後順序與間隔比例。全部用 tween／spring，系統「移除動畫」時會直接跳到結束。
 
 | Jitter 樣板 | 對應到 App |
 |---|---|
 | 網站本身與 Animated UI Kit | 粗黑緊排大字標題、黑色膠囊主按鈕、萊姆綠／薰衣草紫／粉彩色塊、圓角卡片 |
-| The Track: Animated Metrics、Circular Loader（all） | 統計面板的數字滾動、浪費率進度環 |
-| Fluted Glass Background [iOS]、Blur: Bubbles & Carousel（all） | 標題區的毛玻璃質感 |
-| The Harvest: Orange Float、The Crust: Lunch Time（all） | 浮動蔬果與食物主題：購物袋冒出紅蘿蔔與青菜、食材插圖 |
-| Liquid Glass Menu、Blur: Article Gallery | 深綠標題區上的毛玻璃搜尋列、「篩選｜排序」切換與統計面板 |
-| View Cart Button | 插畫風購物袋新增按鈕（按壓縮放、加號旋轉） |
-| Floating Action Menu | 冰箱頁右下角「＋」：旋轉成 ×，依序彈出「手動／掃條碼／拍照／語音」膠囊 |
-| Counter: Progress Ring | 處理紀錄與「我的」頁的浪費率進度環（彈簧動畫） |
-| Simple Notification [iOS] | 由上方彈簧滑入的深色通知橫幅（儲存成功、離線、錯誤） |
-| Animated Search Bar | 冰箱標題區的白色膠囊搜尋列 |
-| Animated UI Kit 的開關 | 自製開關（軌道變色、圓鈕彈簧滑動），高齡模式、語音、通知 |
+| Mobile Screens Slider | 分頁切換依導覽列的方向：上層那一頁短距離滑入（或滑出）並淡入淡出，下層不動，深綠標題區不會閃白或疊字 |
+| Animated Mobile Screens、Slideshow Loop | 進入下一層：新頁整頁從右邊滑入、舊頁往左退四分之一（視差）；浮動導覽列同時往下滑走，狀態列顏色漸變 |
+| Color Cards: Expand、The Edit: Split Reveal | 食譜卡片長成食譜頁（共享底板從卡片位置放大、內容再淡入），返回時縮回原本的卡片 |
+| Ripple Effect | 登入、登出、建立／加入家庭這種大階段切換：新畫面從手指按下的位置以圓形展開 |
+| Card Flip、3D Rotation（加上現代六門冰箱的外觀） | 從其他分頁切到冰箱：水晶玻璃六門冰箱，對開門先往內一壓再向兩側轉開、抽屜由上而下拉出，門後亮起冷藏燈 |
+| Floating Action Menu | 冰箱頁的新增選單：最近的選項從購物袋升出、其餘每隔 40ms 跟上，360ms 同時到位；背景變暗，點空白處或按返回鍵收起 |
+| Liquid Glass Toggle、On/Off Toggle | 導覽列、分段切換、「篩選｜排序」的指示塊：朝目標那一側先到、另一側跟上，移動時拉長、到位收回，不彈過頭 |
+| On/Off Toggle、Purple Toggle | 「篩選｜排序」與新增方式（手動／條碼／拍照／語音）切換時，內容跟著指示塊的方向滑過去 |
+| Counter (Pixel)、Blur Counter | 統計面板的數字與數量步進器翻牌：變多從下面升上來、變少從上面掉下來 |
+| Counter: Progress Ring | 浪費率進度環：Smooth 曲線，距離越遠越久（整圈 0.9 秒） |
+| Simple Notification [iOS] | 通知橫幅從上緣原地長出，圓點晚 80ms 彈出、文字晚 140ms 浮上；讀屏會主動唸出 |
+| Animated App List、The Track | 清單進場：每項間隔 40ms、上浮 20dp，只在那一頁第一次出現時播放（捲動、切回分頁、返回都不重播） |
+| Fluted Glass Background [iOS]、Liquid Glass Menu | 深綠標題區的毛玻璃搜尋列與統計面板 |
+| View Cart Button | 插畫風購物袋新增按鈕（按壓縮放、加號轉成 ×） |
 | Revenue App | 「我的」頁 bento 式雙卡片（浪費率、成員數） |
 | Vector Animation | 登入頁旋轉的萊姆綠方塊與浮動的燈號圓點 |
 
-其他動態：浮動膠囊導覽列的指示塊彈簧滑動、分段切換、燈號統計數字滾動、清單依序淡入上滑、勾選彈跳、按壓縮放。所有狀態同時以文字、圖示、顏色表示，不只靠顏色。
+其他動態：勾選彈跳、按壓縮放、自製開關。所有狀態同時以文字、圖示、顏色表示，不只靠顏色；開門動畫只在門開到六成前擋住點擊，讀屏不會唸裝飾性的動畫。
 
 ## 測試
 

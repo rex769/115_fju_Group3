@@ -77,6 +77,8 @@ import com.example.smartfridge.ui.UiState
 import com.example.smartfridge.ui.VSpace
 import com.example.smartfridge.ui.WarningCard
 import com.example.smartfridge.ui.enter
+import com.example.smartfridge.ui.afterCardMorph
+import com.example.smartfridge.ui.sharedCard
 import com.example.smartfridge.ui.errorText
 import com.example.smartfridge.ui.lightColors
 import com.example.smartfridge.ui.theme.Dims
@@ -132,6 +134,12 @@ private fun DinerPicker(members: List<Member>, diners: List<Long>, dark: Boolean
     }
 }
 
+/** 食譜清單的安全檢查結果（只在記憶體裡，跟著登入者與用餐對象走）。 */
+private object SafetyCache {
+    var key: Pair<Long, List<Long>>? = null
+    val map = mutableStateMapOf<Long, SafetyResp>()
+}
+
 private fun flagged(s: SafetyResp?) = s?.diners?.any { it.warnings.isNotEmpty() || it.restrictedCount > 0 } == true
 
 @OptIn(ExperimentalLayoutApi::class)
@@ -143,12 +151,14 @@ fun RecipesScreen(nav: NavController) {
     val members = house?.members.orEmpty()
     val diners = currentDiners(members)
     val recs = remember(recipes, house?.foods) { recommend(recipes, house?.foods.orEmpty()) }
-    val safety = remember { mutableStateMapOf<Long, SafetyResp>() }
+    val safety = SafetyCache.map
 
     LaunchedEffect(Unit) { if (recipes.isEmpty()) repo.refreshRecipes() }
-    // 依用餐對象檢查每道食譜；有提醒的往後排、改推其他料理
+    // 依用餐對象檢查每道食譜；有提醒的往後排、改推其他料理。
+    // 用餐對象沒變就先沿用上次的結果再背景更新：切回分頁或從食譜頁返回時，清單不會先亂序再跳回來（卡片也縮得回原位）。
     LaunchedEffect(recipes, diners, online) {
-        safety.clear()
+        val key = repo.prefs.now.userId to diners // 換人登入或換用餐對象就不沿用（健康相關結果不給別人看到）
+        if (SafetyCache.key != key || !online) { safety.clear(); SafetyCache.key = key }
         if (!online || recipes.isEmpty()) return@LaunchedEffect
         runCatching {
             coroutineScope {
@@ -175,7 +185,7 @@ fun RecipesScreen(nav: NavController) {
         itemsIndexed(sorted, key = { _, r -> r.recipe.id }) { i, rec ->
             val s = safety[rec.recipe.id]
             FlatCard(
-                Modifier.fillMaxWidth().padding(top = 12.dp).enter(i).animateItem(),
+                Modifier.padding(top = 12.dp).enter(i).animateItem().sharedCard("recipe-${rec.recipe.id}").fillMaxWidth(),
                 color = if (i == 0 && rec.expiring.isNotEmpty() && !flagged(s)) FC.Lime else FC.Surface,
                 onClick = { nav.navigate("recipe/${rec.recipe.id}") }, onClickLabel = "查看 ${rec.recipe.title}",
             ) {
@@ -230,7 +240,9 @@ fun RecipeDetailScreen(nav: NavController, id: Long) {
     var adding by remember { mutableStateOf(false) }
 
     if (rec == null) {
-        ScreenHeader("找不到食譜", onBack = { nav.popBackStack() }); return
+        // 這一頁沒有外層底色（由共享底板負責），找不到食譜時自己補上
+        Column(Modifier.fillMaxSize().background(FC.Bg)) { ScreenHeader("找不到食譜", onBack = { nav.popBackStack() }) }
+        return
     }
     val r: Recipe = rec.recipe
 
@@ -264,7 +276,10 @@ fun RecipeDetailScreen(nav: NavController, id: Long) {
         adding = false
     }
 
-    Column(Modifier.fillMaxSize()) {
+    // 底板和清單上的食譜卡片同一個 key：點卡片時底板從卡片長成整頁、內容再淡入；返回時縮回卡片
+    Box(Modifier.fillMaxSize()) {
+    Box(Modifier.sharedCard("recipe-${r.id}").fillMaxSize().background(FC.Bg))
+    Column(Modifier.fillMaxSize().afterCardMorph()) {
         ScreenHeader(r.title, r.category + (r.minutes?.let { "・約 $it 分鐘" } ?: ""), onBack = { nav.popBackStack() })
         Column(Modifier.weight(1f).verticalScroll(rememberScrollState()).padding(horizontal = Dims.gutter)) {
             if (r.description.isNotBlank()) Text(r.description, style = MaterialTheme.typography.bodyLarge)
@@ -361,5 +376,6 @@ fun RecipeDetailScreen(nav: NavController, id: Long) {
             VSpace(24.dp)
             Spacer(Modifier.navigationBarsPadding())
         }
+    }
     }
 }
