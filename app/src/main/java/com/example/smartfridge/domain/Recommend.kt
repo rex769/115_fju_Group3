@@ -12,9 +12,8 @@ data class Rec(
     val matched: List<Match>,
     val missing: List<Ingredient>,
     val expiring: List<Food>,   // 會用到的紅燈／黃燈食材
-) {
-    val urgency get() = expiring.map { if (lightOf(it.expiryDate) == Light.RED) 3 else 2 }.sum()
-}
+    val urgency: Int,           // 紅燈 3 分、黃燈 2 分；用 recommend 收到的 today 算，不要自己讀系統時間
+)
 
 private fun keywordsOf(i: Ingredient) = i.keywords.ifEmpty { listOf(i.name) }
 
@@ -36,6 +35,6 @@ fun recommend(recipes: List<Recipe>, foods: List<Food>, today: LocalDate = Local
         val missing = required.filter { ing -> matched.none { it.ingredient == ing } }
         val expiring = matched.map { it.food }.distinctBy { it.id }
             .filter { lightOf(it.expiryDate, today).let { l -> l == Light.RED || l == Light.YELLOW } }
-        Rec(r, matched, missing, expiring)
+        Rec(r, matched, missing, expiring, expiring.sumOf { if (lightOf(it.expiryDate, today) == Light.RED) 3 else 2 })
     }.sortedWith(compareByDescending<Rec> { it.urgency }.thenBy { it.missing.size }.thenByDescending { it.matched.size })
 }
