@@ -163,7 +163,7 @@ fun LoginScreen() {
                 Column {
                     FreshField(server, { server = it }, "伺服器位址", keyboardOptions = KeyboardOptions(keyboardType = KeyboardType.Uri))
                     VSpace(6.dp)
-                    Note("模擬器請用 http://10.0.2.2:3000/api；手機請改成電腦在區網的 IP，例如 http://192.168.1.20:3000/api。")
+                    Note("預設連正式後端 https://group-app-api.whl.tw/api。本機開發：模擬器用 http://10.0.2.2:3000/api，手機用電腦在區網的 IP，例如 http://192.168.1.20:3000/api。")
                     VSpace(8.dp)
                     PillButton("測試連線", kind = PillKind.Ghost, onClick = {
                         scope.launch { attempt { repo.testServer(server) }?.let { Toaster.ok("連線成功") } }

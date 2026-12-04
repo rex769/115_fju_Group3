@@ -29,7 +29,8 @@ bash ./gradlew :app:assembleDebug              # 產出 app/build/outputs/apk/de
 
 | 執行環境 | 伺服器位址 |
 |---|---|
-| Android 模擬器 | `http://10.0.2.2:3000/api`（預設值） |
+| 正式後端 | `https://group-app-api.whl.tw/api`（預設值） |
+| Android 模擬器 | `http://10.0.2.2:3000/api` |
 | USB / adb 連線的手機 | 先執行 `adb reverse tcp:3000 tcp:3000`，再填 `http://127.0.0.1:3000/api` |
 | 同一區網的手機 | `http://<電腦 IP>:3000/api` |
 

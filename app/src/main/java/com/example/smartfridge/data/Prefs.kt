@@ -44,6 +44,6 @@ class Prefs(context: Context) {
     }
 
     companion object {
-        const val DEFAULT_SERVER = "http://10.0.2.2:3000/api" // Android 模擬器連本機
+        const val DEFAULT_SERVER = "https://group-app-api.whl.tw/api" // 正式後端；本機開發改 http://10.0.2.2:3000/api
     }
 }
