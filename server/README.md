@@ -41,8 +41,8 @@ docker compose exec api npm run seed:demo
 | `POSTGRES_USER` / `POSTGRES_PASSWORD` / `POSTGRES_DB` | 資料庫帳密（預設 `freshbutler` / `freshbutler_dev` / `freshbutler`）。密碼只在 volume 第一次建立時生效，之後要改需同步修改資料庫內的密碼。 |
 | `DATABASE_URL` | API 連線字串；compose 會自動組好，自行執行 `npm start` 時才需要設定。 |
 | `AI_API_KEY` | 拍照辨識用的 AI gateway 金鑰，只放在伺服器（`.env`）。未設定時 `POST /api/vision/recognize` 回 `503 vision_unavailable`。 |
-| `AI_BASE_URL` | OpenAI 相容的 gateway 位址，預設 `https://gcli.whl.tw/antigravity/v1`。 |
-| `AI_MODELS` | 依序嘗試的模型，逗號分隔，預設 `gemini-3.8-flash-low`（antigravity 端點最低思考檔位）。每個模型只試一次，全部失敗回 `502 vision_upstream_error`。 |
+| `AI_BASE_URL` | Anthropic Messages 相容的 gateway 位址（呼叫 `{AI_BASE_URL}/messages`），預設 `https://ai.whl.tw/antigravity/v1`。 |
+| `AI_MODELS` | 依序嘗試的模型，逗號分隔，預設 `gemini-3-flash,gemini-2.5-flash`。每個模型只試一次，全部失敗回 `502 vision_upstream_error`。 |
 | `PXGO_BARCODE_URL` | 條碼查詢來源，`{code}` 會換成條碼。預設 `http://barcode:8790/barcode/{code}`（compose 內部的條碼服務）。設成空字串則只查 Open Food Facts。 |
 | `SHOP_NO` | 全聯門市代號，給 `barcode` 服務使用（預設 `025700`）。 |
 | `API_BIND` | API 埠號綁定位址，預設 `0.0.0.0`（模擬器與區網手機可連）。正式環境搭配 caddy 時可改 `127.0.0.1`。 |

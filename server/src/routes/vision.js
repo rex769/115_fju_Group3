@@ -5,10 +5,10 @@ import { parse } from '../validate.js';
 
 const router = Router();
 
-// OpenAI 相容的 AI gateway（預設為組員架設的 gcli antigravity 端點），金鑰只放伺服器環境變數
-const baseUrl = () => (process.env.AI_BASE_URL || 'https://gcli.whl.tw/antigravity/v1').replace(/\/+$/, '');
-// 依序嘗試的模型（逗號分隔，每個只試一次）；antigravity 端點上 -low 是最低思考檔位
-const models = () => (process.env.AI_MODELS || 'gemini-3.8-flash-low').split(',').map((m) => m.trim()).filter(Boolean);
+// Anthropic Messages 相容的 AI gateway（預設為組員架設的 antigravity 端點），金鑰只放伺服器環境變數
+const baseUrl = () => (process.env.AI_BASE_URL || 'https://ai.whl.tw/antigravity/v1').replace(/\/+$/, '');
+// 依序嘗試的模型（逗號分隔，每個只試一次）
+const models = () => (process.env.AI_MODELS || 'gemini-3-flash,gemini-2.5-flash').split(',').map((m) => m.trim()).filter(Boolean);
 const MAX_BYTES = 5 * 1024 * 1024;
 
 const RecognitionSchema = z.object({
@@ -58,16 +58,16 @@ export function extractJson(text) {
 }
 
 async function callModel(model, mediaType, data) {
-  const r = await fetch(`${baseUrl()}/chat/completions`, {
+  const r = await fetch(`${baseUrl()}/messages`, {
     method: 'POST',
-    headers: { 'content-type': 'application/json', authorization: `Bearer ${process.env.AI_API_KEY}` },
+    headers: { 'content-type': 'application/json', 'x-api-key': process.env.AI_API_KEY, 'anthropic-version': '2023-06-01' },
     body: JSON.stringify({
       model,
-      response_format: { type: 'json_object' },
+      max_tokens: 2048,
       messages: [{
         role: 'user',
         content: [
-          { type: 'image_url', image_url: { url: `data:${mediaType};base64,${data}` } },
+          { type: 'image', source: { type: 'base64', media_type: mediaType, data } },
           { type: 'text', text: PROMPT },
         ],
       }],
@@ -76,7 +76,7 @@ async function callModel(model, mediaType, data) {
   });
   if (!r.ok) throw new Error(`status ${r.status}`);
   const j = await r.json();
-  const parsed = RecognitionSchema.safeParse(extractJson(j.choices?.[0]?.message?.content));
+  const parsed = RecognitionSchema.safeParse(extractJson(j.content?.find((c) => c.type === 'text')?.text));
   if (!parsed.success) throw new Error('unparseable');
   return parsed.data;
 }

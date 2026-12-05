@@ -253,4 +253,4 @@ App 啟動、下拉重新整理與背景排程都呼叫這支，整份覆蓋本�
 
 - 條碼優先呼叫組員撰寫的全聯小時達 barcode search API（環境變數 `PXGO_BARCODE_URL`，`{code}` 為條碼位置）；未設定、查無資料或呼叫失敗時改查 Open Food Facts。所有來源都失敗才回 502；所有來源都查無才回 404。一般條碼不含批次到期日，App 一律要求使用者確認包裝日期。
 - `source`：`pxgo` | `openfoodfacts`。`spec`、`brand` 可能為 null。選填欄位 `category`（商品分類）、`image`（商品圖片網址）目前只有 `pxgo` 來源會提供，其他來源為 null。
-- 拍照辨識由後端代理呼叫 OpenAI 相容的 AI gateway（`AI_BASE_URL`，預設 `https://gcli.whl.tw/antigravity/v1`；模型 `AI_MODELS`，預設 `gemini-3.8-flash-low`，可用逗號列多個依序嘗試）。金鑰只放伺服器環境變數 `AI_API_KEY`，不寫進 APK。未設定金鑰 → `503 vision_unavailable`；所有模型都失敗 → `502 vision_upstream_error`。圖片不落地保存、不寫入日誌。`confidence` 為 `high|medium|low`；`uncertain:true` 時 App 必須讓使用者手動確認，不得自動入庫。
+- 拍照辨識由後端代理呼叫 Anthropic Messages 相容的 AI gateway（`AI_BASE_URL`，預設 `https://ai.whl.tw/antigravity/v1`；模型 `AI_MODELS`，預設 `gemini-3-flash,gemini-2.5-flash`，可用逗號列多個依序嘗試）。金鑰只放伺服器環境變數 `AI_API_KEY`，不寫進 APK。未設定金鑰 → `503 vision_unavailable`；所有模型都失敗 → `502 vision_upstream_error`。圖片不落地保存、不寫入日誌。`confidence` 為 `high|medium|low`；`uncertain:true` 時 App 必須讓使用者手動確認，不得自動入庫。

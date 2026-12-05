@@ -168,11 +168,11 @@ test('vision: first model fails → next model; fenced JSON is parsed; all fail 
     req.on('data', (c) => (body += c));
     req.on('end', () => {
       const j = JSON.parse(body);
-      seen.push({ model: j.model, auth: req.headers.authorization, image: j.messages[0].content[0].image_url.url.slice(0, 23) });
+      seen.push({ model: j.model, auth: req.headers['x-api-key'], image: j.messages[0].content[0].source.media_type });
       if (j.model === 'bad-model') { res.writeHead(403, { 'content-type': 'application/json' }); return res.end('{"error":{"code":403}}'); }
       const content = '```json\n{"candidates":[{"name":"鮮乳","quantity":1,"unit":"瓶","expiryText":"2026.12.05","confidence":"high"},{"name":"雞蛋"}],"uncertain":false,"note":""}\n```';
       res.writeHead(200, { 'content-type': 'application/json' });
-      res.end(JSON.stringify({ choices: [{ message: { role: 'assistant', content } }] }));
+      res.end(JSON.stringify({ type: 'message', role: 'assistant', content: [{ type: 'thinking', thinking: '' }, { type: 'text', text: content }] }));
     });
   }).listen(0);
   await once(ai, 'listening');
@@ -182,8 +182,8 @@ test('vision: first model fails → next model; fenced JSON is parsed; all fail 
     const r = await t.api('POST', '/vision/recognize', { token: user.token, body });
     assert.equal(r.status, 200, JSON.stringify(r.body));
     assert.deepEqual(seen.map((s) => s.model), ['bad-model', 'good-model']);
-    assert.equal(seen[1].auth, 'Bearer test-key');
-    assert.equal(seen[1].image, 'data:image/jpeg;base64,');
+    assert.equal(seen[1].auth, 'test-key');
+    assert.equal(seen[1].image, 'image/jpeg');
     assert.equal(r.body.candidates[0].name, '鮮乳');
     assert.equal(r.body.candidates[1].confidence, 'low'); // 缺欄位 → 保守預設
     assert.equal(r.body.candidates[1].quantity, null);
